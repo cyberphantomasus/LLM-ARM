@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm-arm"
+version = "0.1.0"
+description = "An LLM agent that controls a simulated Franka Panda through MCP tools, with a per-model benchmark."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mujoco>=4.2",
+    "numpy>=2.0",
+    "mcp>=2.4,<3",
+    "ollama>=0.6",
+    "imageio>=2.37",
+    "imageio-ffmpeg>=0.6",
+    # MuJoCo's headless EGL/OSMesa backends (Linux CI) need PyOpenGL.
+    "PyOpenGL>=3.1.7; sys_platform == 'linux'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.15"]
+
+[project.scripts]
+llm-arm-server = "llm_arm.server.mcp_server:main"
+llm-arm-agent = "llm_arm.agent.cli:main"
+llm-arm-bench = "llm_arm.benchmark.runner:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llm_arm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "slow: runs many seconds of simulation",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]

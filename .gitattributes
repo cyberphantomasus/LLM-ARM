@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Vendored meshes: keep the bytes exactly as Menagerie ships them.
+*.stl binary
+*.obj -text
+*.png binary
+*.mp4 binary

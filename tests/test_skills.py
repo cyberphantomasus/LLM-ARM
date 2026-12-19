@@ -113,6 +113,7 @@ def test_place_in_bin(env, skills):
     assert env.held_object() is None
     assert env.in_bin("red_cube") and env.resting_on("red_cube") == "bin"
     assert result["object"]["on"] == "bin" and result["object"]["in_bin"] is True
+    assert "it is in the bin" in result["message"]
 
 
 def test_stack_blue_on_red(env, skills):
@@ -124,6 +125,7 @@ def test_stack_blue_on_red(env, skills):
     assert np.linalg.norm(blue[:2] - red[:2]) < 0.01
     assert env.resting_on("blue_cube") == "red_cube"
     assert result["object"]["on"] == "red_cube"
+    assert "it is on red_cube" in result["message"]
 
 
 def test_place_on_a_cube_in_the_bin_stacks(env, skills):

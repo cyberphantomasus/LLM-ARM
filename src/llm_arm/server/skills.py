@@ -68,6 +68,20 @@ def _rounded(values: Iterable[float], digits: int = 3) -> list[float]:
     return [round(float(v), digits) for v in values]
 
 
+def _where(obj: dict) -> str:
+    """Where a cube is, for messages: "in the bin at (...)", "on red_cube at (...)"."""
+    on = obj["on"]
+    if obj["in_bin"]:
+        place = "in the bin"
+    elif on in ("table", "floor"):
+        place = f"on the {on}"
+    elif on is None:
+        place = "not resting on anything"
+    else:
+        place = f"on {on}"
+    return f"{place} at {_point(obj['position'])}"
+
+
 def _closest_first(yaws: Iterable[float], current: float) -> list[float]:
     unique: list[float] = []
     for yaw in (wrap_angle(y) for y in yaws):
@@ -197,8 +211,7 @@ class RobotSkills:
             self._wait(_DROP_TIME)
             fallen = self._object(name)
             raise SkillError(
-                f"{name} slipped out of the gripper while lifting; it is now on {fallen['on']} "
-                f"at {_point(fallen['position'])}."
+                f"{name} slipped out of the gripper while lifting; it is now {_where(fallen)}."
             )
         return self._result(f"Picked up {name}; it is held at the safe height.")
 
@@ -237,7 +250,7 @@ class RobotSkills:
         self._run(retreat)
         placed = self._object(held)
         return self._result(
-            f"Placed {held}; it is on {placed['on']} at {_point(placed['position'])}.",
+            f"Placed {held}; it is {_where(placed)}.",
             object=placed,
         )
 
@@ -249,8 +262,7 @@ class RobotSkills:
         self._wait(_DROP_TIME)
         dropped = self._object(held)
         return self._result(
-            f"Opened the gripper and let go of {held}; it is on {dropped['on']} at "
-            f"{_point(dropped['position'])}.",
+            f"Opened the gripper and let go of {held}; it is {_where(dropped)}.",
             released=held,
             object=dropped,
         )

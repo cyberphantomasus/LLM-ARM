@@ -90,9 +90,14 @@ benchmark/tasks.py (20 tasks + checks + oracle scripts); benchmark/runner.py (`l
 ### Motion and limits
 
 - Workspace: x in [0.25, 0.75], y in [-0.45, 0.45], z in [0.015, 0.55],
-  horizontal radius <= 0.80 m. Box intersected with a cylinder is convex, so a
-  straight segment between two valid points stays valid. Bounds are confirmed by
-  an IK reachability test over a grid.
+  horizontal radius <= 0.75 m, shrinking above z = 0.35 m to follow the arm's
+  reach: r <= 0.088 + sqrt(0.70^2 - (z - 0.1226)^2), 0.64 m at z = 0.55. (With
+  the gripper pointing down, the wrist is 0.2104 m above the fingertips and
+  0.088 m to the side, and shoulder-to-wrist is at most 0.7194 m; the IK reaches
+  exactly that bound, and 0.70 keeps 2 cm away from full stretch. The first
+  draft's radius of 0.80 m included poses the arm cannot reach.) The radius
+  bound is concave in z, so the region is convex and a straight segment between
+  two valid points stays valid. An IK test over a grid confirms the bounds.
 - `move_to`: straight line from the current TCP, waypoints every 5 mm, IK
   warm-started along the path with joint limits enforced. Every waypoint must
   converge and consecutive solutions may differ by at most 0.2 rad, or the move

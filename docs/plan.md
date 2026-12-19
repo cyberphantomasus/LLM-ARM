@@ -15,7 +15,7 @@
 - `requires-python = ">=3.11"`; deps: `mujoco>=4.2`, `numpy>=2.0`, `mcp>=2.4,<3`, `ollama>=0.6`, `imageio>=2.37`, `imageio-ffmpeg>=0.6`, `PyOpenGL>=3.1.7; sys_platform == 'linux'`; dev extra: `pytest>=8`, `ruff>=0.15`.
 - Package `llm_arm` under `src/`; console scripts `llm-arm-server`, `llm-arm-agent`, `llm-arm-bench`.
 - World frame = base frame, table top z = 0, +x forward, +y robot's left. TCP = `hand` + 0.1034 m on hand z.
-- Workspace x [0.25, 0.75], y [-0.45, 0.45], z [0.015, 0.55], radius <= 0.80; safe height 0.20 m.
+- Workspace x [0.25, 0.75], y [-0.45, 0.45], z [0.015, 0.55], radius <= min(0.75, 0.088 + sqrt(0.70^2 - (z - 0.1226)^2)) (0.75 up to z 0.35, 0.64 at z 0.55); safe height 0.20 m.
 - Tool names exactly `get_scene`, `move_to`, `pick`, `place`, `open_gripper`, `close_gripper`; yaw in degrees at the MCP boundary.
 - MCP tools are `async def`; refusals raise `ToolError` with a message naming the limit.
 - Vendored Menagerie files are not edited.
@@ -79,7 +79,7 @@ DLS step (per iteration): limit |e_pos| to 5 cm and |e_rot| to 0.5 rad; `dq = J^
 
 **Interfaces (produces):**
 - `motion.min_jerk(s) -> float`; `execute_path(env, qs: (N,7), duration: float, settle=0.2)`; `path_duration(qs, cart_len, v_cart=0.3, qd_max=1.0, t_min=0.4) -> float`; `actuate_gripper(env, width, timeout=1.0) -> float`
-- `limits.Workspace(x=(0.25,0.75), y=(-0.45,0.45), z=(0.015,0.55), max_radius=0.80)`: `violations(p) -> list[str]`, `contains(p)`, `as_dict()`; `joint_violations(q, lower, upper) -> list[str]`
+- `limits.Workspace(x=(0.25,0.75), y=(-0.45,0.45), z=(0.015,0.55), max_radius=0.75, arm_reach=0.70)`: `max_radius_at(z) -> float`, `violations(p) -> list[str]`, `contains(p)`, `as_dict()`; `joint_violations(q, lower, upper) -> list[str]`
 - `skills.SkillError(Exception)`; `RobotSkills(env, ik=None, workspace=Workspace(), safe_height=0.20)`: `move_to(x, y, z, yaw=None) -> dict`, `pick(name) -> dict`, `place(x, y, yaw=None) -> dict`, `open_gripper() -> dict`, `close_gripper() -> dict`, `scene() -> dict` (keys: `frame`, `gripper{position,yaw_deg,opening_m,holding}`, `objects[{name,color,position,yaw_deg,size_m,on,in_bin}]`, `bin{center,inner_size_m,wall_height_m}`, `workspace`, `safe_height_m`)
 - `mcp_server.create_server(skills) -> MCPServer`; `main(argv=None)` with `--viewer`, `--record PATH`, `--camera`; `python -m llm_arm.server`
 

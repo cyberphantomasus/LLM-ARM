@@ -3,4 +3,5 @@
 *.stl binary
 *.obj -text
 *.png binary
+*.jpg binary
 *.mp4 binary

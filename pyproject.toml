@@ -32,7 +32,7 @@ packages = ["src/llm_arm"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --strict-markers"
 markers = [
     "slow: runs many seconds of simulation",
 ]

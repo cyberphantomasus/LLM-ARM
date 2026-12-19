@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # Pinned to a minor version: new ruff releases add rules to the selected sets.
+      - run: python -m pip install "ruff>=0.17,<0.18"
+      - run: ruff check src tests
+      - run: ruff format --check src tests
+
+  test:
+    name: test (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        python: ["3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: windows-latest
+            python: "3.13"
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Offscreen OpenGL (OSMesa)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libosmesa6
+          {
+            echo "MUJOCO_GL=osmesa"
+            echo "PYOPENGL_PLATFORM=osmesa"
+            # Rendering tests fail instead of skipping if OSMesa breaks.
+            echo "LLM_ARM_REQUIRE_RENDERING=1"
+          } >> "$GITHUB_ENV"
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pytest

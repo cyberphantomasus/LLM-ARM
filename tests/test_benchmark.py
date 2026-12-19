@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import imageio.v2 as imageio
 import pytest
@@ -171,3 +172,38 @@ def test_list_and_unknown_task(capsys):
         runner.main(["--model", "oracle", "--tasks", "no_such_task"])
     assert exit_info.value.code == 2
     assert "no_such_task" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("capabilities", "problem"),
+    [
+        (["completion"], "does not support tool calling"),
+        (["completion", "tools"], None),
+        (None, None),  # older Ollama servers don't report capabilities
+    ],
+)
+def test_check_model_needs_tool_calling(monkeypatch, capabilities, problem):
+    class FakeClient:
+        def __init__(self, host=None):
+            pass
+
+        def show(self, model):
+            return SimpleNamespace(capabilities=capabilities)
+
+    monkeypatch.setattr(runner.ollama, "Client", FakeClient)
+    result = runner.check_model("some-model")
+    if problem is None:
+        assert result is None
+    else:
+        assert problem in result and "some-model" in result
+
+
+def test_progress_line_shows_a_model_error(monkeypatch, tmp_path):
+    monkeypatch.setattr(runner, "check_model", lambda model, host=None: None)
+    lines = []
+    results = run_benchmark(
+        ["some-model"], [get_task("bin_red")], tmp_path, record=False,
+        host="http://127.0.0.1:9", log=lines.append,
+    )  # fmt: skip
+    assert results[0].stop_reason == "model_error"
+    assert "FAIL" in lines[0] and "model error:" in lines[0]

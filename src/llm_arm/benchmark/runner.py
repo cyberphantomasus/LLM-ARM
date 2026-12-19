@@ -149,14 +149,32 @@ def model_dir(out_dir: Path, model: str) -> Path:
 
 
 def check_model(model: str, host: str | None = None) -> str | None:
-    """None if Ollama can serve ``model``, else why not."""
+    """None if Ollama can serve ``model`` with tool calling, else why not."""
     try:
-        ollama.Client(host=host).show(model)
+        info = ollama.Client(host=host).show(model)
     except ollama.ResponseError as error:
         return f"Ollama cannot serve {model!r}: {error.error}"
     except Exception as error:  # connection refused, timeout, bad host
         return f"cannot reach Ollama: {error}"
+    capabilities = getattr(info, "capabilities", None)  # None from older Ollama servers
+    if capabilities is not None and "tools" not in capabilities:
+        return f"{model!r} does not support tool calling (it offers: {', '.join(capabilities)})"
     return None
+
+
+def progress_line(episode: EpisodeResult) -> str:
+    """One line per episode: verdict, effort, the check's reason, and why it stopped early."""
+    verdict = "PASS" if episode.success else "FAIL"
+    turns = f"{episode.turns} turn{'s' if episode.turns != 1 else ''}"
+    line = (
+        f"{episode.model}  {episode.task:<20} {episode.tier:<6} {verdict}  {turns}, "
+        f"{episode.tool_errors} tool errors, {episode.wall_time_s:.1f} s: {episode.reason}"
+    )
+    if episode.stop_reason == "model_error":
+        line += f" (model error: {episode.final_message.removeprefix('Model error: ')})"
+    elif episode.stop_reason == "max_turns":
+        line += f" (no final answer within {episode.turns} turns)"
+    return line
 
 
 def _totals(episodes: list[dict[str, Any]]) -> dict[str, Any]:
@@ -261,12 +279,7 @@ def run_benchmark(
                 )
                 results.append(episode)
                 _write_results(out_dir, results)
-                verdict = "PASS" if episode.success else "FAIL"
-                log(
-                    f"{model}  {task.id:<20} {task.tier:<6} {verdict}  "
-                    f"{episode.turns} turns, {episode.tool_errors} tool errors, "
-                    f"{episode.wall_time_s:.1f} s: {episode.reason}"
-                )
+                log(progress_line(episode))
 
     anyio.run(run_all)
     return results

@@ -1,10 +1,11 @@
 import json
+import subprocess
 import sys
 
 import numpy as np
 import pytest
 from mcp import Client
-from mcp.client.stdio import StdioServerParameters
+from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from llm_arm.server.mcp_server import create_server
 from llm_arm.server.skills import RobotSkills
@@ -97,3 +98,34 @@ async def test_stdio_server_starts():
         scene = _json(await client.call_tool("get_scene", {}))
     assert {tool.name for tool in tools} == TOOLS
     assert scene["gripper"]["holding"] is None
+
+
+_LOGGING_PROBE = """
+import logging
+from llm_arm.server.mcp_server import create_server
+from llm_arm.server.skills import RobotSkills
+from llm_arm.sim.env import ArmEnv
+create_server(RobotSkills(ArmEnv()))
+root = logging.getLogger()
+print(logging.getLevelName(root.level), len(root.handlers))
+"""
+
+
+def test_create_server_leaves_logging_alone():
+    # In-process users (the benchmark) must not get the root logger switched to INFO, which
+    # floods the console with httpx request lines. Run in a subprocess: pytest owns logging here.
+    out = subprocess.run(
+        [sys.executable, "-c", _LOGGING_PROBE], capture_output=True, text=True, timeout=120
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split() == ["WARNING", "0"]
+
+
+async def test_stdio_server_stays_quiet_on_refusals(tmp_path):
+    params = StdioServerParameters(command=sys.executable, args=["-m", "llm_arm.server"])
+    log = tmp_path / "server-stderr.txt"
+    with log.open("w", encoding="utf-8") as errlog:
+        async with Client(stdio_client(params, errlog=errlog)) as client:
+            result = await client.call_tool("move_to", {"x": 0.9, "y": 0.0, "z": 0.2})
+    assert result.is_error
+    assert "failed" not in log.read_text(encoding="utf-8")

@@ -15,6 +15,7 @@ from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.utilities.logging import configure_logging
 from pydantic import Field
 
 from llm_arm.server.skills import RobotSkills, SkillError
@@ -36,7 +37,9 @@ Metres = Annotated[float, Field(description="metres")]
 
 def create_server(skills: RobotSkills) -> MCPServer:
     """An MCP server whose tools act on ``skills`` (and through it, on one simulation)."""
-    server = MCPServer("llm-arm", instructions=INSTRUCTIONS)
+    # log_level=None: leave logging to whoever runs the server (main() for stdio). MCPServer
+    # would otherwise set the root logger to INFO in-process.
+    server = MCPServer("llm-arm", instructions=INSTRUCTIONS, log_level=None)
 
     @server.tool()
     async def get_scene() -> dict[str, Any]:
@@ -155,7 +158,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--viewer", action="store_true", help="show the MuJoCo viewer, real time")
     parser.add_argument("--record", metavar="PATH", help="record the session to this MP4 file")
     parser.add_argument("--camera", default="angled", help="camera to record: angled, front, top")
+    parser.add_argument(
+        "--log-level",
+        default="WARNING",
+        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+        help="stderr logging; INFO also logs every refused call (default: WARNING)",
+    )
     args = parser.parse_args(argv)
+    configure_logging(args.log_level)
 
     env = ArmEnv()
     closers: list[Callable[[], object]] = []

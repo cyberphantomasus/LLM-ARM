@@ -1,3 +1,4 @@
+import itertools
 import math
 
 import mujoco
@@ -12,6 +13,7 @@ from llm_arm.kinematics.rotations import (
     top_down_quat,
     yaw_of,
 )
+from llm_arm.server.limits import Workspace
 from llm_arm.sim.env import HOME_QPOS, SCENE_XML, ArmEnv
 
 
@@ -90,26 +92,23 @@ def test_ik_reaches_fk_targets(ik):
     assert converged >= 38
 
 
-def _top_down_reach(z):
-    """Horizontal reach of a downward-pointing gripper at height z, 2 cm short of full stretch.
-
-    The wrist sits 0.21 m above the fingertips and 0.088 m to the side; shoulder to wrist
-    is at most 0.72 m, and the shoulder is 0.333 m up.
-    """
-    return min(0.75, 0.088 + math.sqrt(0.70**2 - (z - (0.333 - 0.2104)) ** 2))
-
-
+WORKSPACE = Workspace()
+# A grid over the workspace box, plus points on its curved reach limit at several heights.
 WORKSPACE_GRID = [
-    (x, y, z)
-    for x in (0.25, 0.5, 0.75)
-    for y in (-0.45, 0.0, 0.45)
-    for z in (0.015, 0.2, 0.45, 0.55)
-    if math.hypot(x, y) <= _top_down_reach(z) + 1e-9
+    p
+    for p in itertools.product((0.25, 0.5, 0.75), (-0.45, 0.0, 0.45), (0.015, 0.2, 0.45, 0.55))
+    if WORKSPACE.contains(p)
+] + [
+    (r * math.cos(a), r * math.sin(a), z)
+    for z in (0.015, 0.2, 0.35, 0.45, 0.55)
+    for r in [WORKSPACE.max_radius_at(z)]
+    for a in (math.radians(-30), 0.0, math.radians(30))
 ]
 
 
 @pytest.mark.parametrize("yaw_deg", [-45, 0, 45, 90])
 def test_ik_workspace_grid_reachable(ik, yaw_deg):
+    assert all(WORKSPACE.contains(p) for p in WORKSPACE_GRID)
     unreachable = []
     for point in WORKSPACE_GRID:
         # The hand is symmetric: yaw and yaw + 180 deg are the same grasp.

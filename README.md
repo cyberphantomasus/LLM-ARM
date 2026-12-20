@@ -3,7 +3,8 @@
 An LLM agent that controls a simulated Franka Emika Panda robot arm. The arm runs in
 MuJoCo, an MCP server gives it six tools, a tool-calling model served by Ollama decides
 which tools to call, and a 20-task benchmark scores models with automatic success checks
-and an MP4 of every episode.
+and an MP4 of every episode. A local web page lets you drive the arm and watch it live,
+and browse the benchmark results.
 
 ![The end of each of the 20 benchmark tasks, solved by the scripted oracle](docs/media/tasks.jpg)
 
@@ -174,6 +175,34 @@ Without video, an episode takes about half a second plus the model's time.
 Tasks, layouts, checks and oracles live in
 [src/llm_arm/benchmark/tasks.py](src/llm_arm/benchmark/tasks.py).
 
+## The web interface
+
+```bash
+llm-arm-ui
+```
+
+This serves the page on http://127.0.0.1:8642 and opens it in your browser.
+
+**Live:** pick a model (the list shows the Ollama models that can call tools), type an
+instruction and press Run.
+- The camera view shows the arm at real speed. The log beside it shows each tool call as it
+  starts, its result, and the model's answer.
+- Stop cancels the run. While the model is thinking it stops at once; while the arm is
+  moving it stops after the current motion.
+- The scene carries over from one instruction to the next until you press Reset.
+- You can switch between the angled, front and top cameras.
+- Other tabs on the same address show the same session, and reloading the page catches up
+  with a run in progress.
+
+**Benchmark results:** the table from `llm-arm-bench`, every episode with the check's
+verdict and, for a selected episode, its video and the tool calls the model made. It reads
+`results/` (or `--results DIR`), and Refresh picks up a benchmark that ran in the meantime.
+
+Options: `--port N` (default 8642; 0 for any free port), `--host URL` (Ollama), `--results
+DIR`, `--camera NAME`, `--no-browser`. The server listens on 127.0.0.1 only, so other
+machines can't reach it. The live view renders 800x600 frames at up to 25 a second; on a
+slow GPU it drops frames rather than slow the arm down.
+
 ## Kinematics
 
 Inverse kinematics uses damped least squares on MuJoCo's Jacobian. It keeps joints inside
@@ -234,8 +263,9 @@ src/llm_arm/
   server/        workspace and joint limits, the skills behind the tools, the MCP server
   agent/         the Ollama agent loop and llm-arm-agent
   benchmark/     tasks, checks, the oracle and llm-arm-bench
+  ui/            the web interface: the simulation thread, the web app, the page (static/)
 tests/           pytest suite (tests/fakes.py: a scripted stand-in for a model)
-docs/            design.md (the design), plan.md (the build plan)
+docs/            design.md and plan.md (the project), ui-design.md and ui-plan.md (the web page)
 ```
 
 ## Credits

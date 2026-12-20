@@ -15,17 +15,22 @@ dependencies = [
     "ollama>=0.6",
     "imageio>=2.37",
     "imageio-ffmpeg>=0.6",
+    # The web interface (llm-arm-ui); mcp and imageio already depend on all three.
+    "starlette>=0.48",
+    "uvicorn>=0.31.1",
+    "pillow>=10",
     # MuJoCo's headless EGL/OSMesa backends (Linux CI) need PyOpenGL.
     "PyOpenGL>=3.1.7; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.15"]
+dev = ["pytest>=8", "ruff>=0.15", "httpx>=0.27"]
 
 [project.scripts]
 llm-arm-server = "llm_arm.server.mcp_server:main"
 llm-arm-agent = "llm_arm.agent.cli:main"
 llm-arm-bench = "llm_arm.benchmark.runner:main"
+llm-arm-ui = "llm_arm.ui.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_arm"]

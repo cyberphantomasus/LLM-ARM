@@ -51,3 +51,24 @@ def env():
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+@pytest.fixture
+def make_session(rendering):
+    """Start SimSessions whose successive runs use the given chat clients; closes them after."""
+    from llm_arm.ui.session import SimSession
+
+    sessions = []
+
+    def make(*chats, **kwargs):
+        clients = iter(chats)
+        # Few, small frames: rendering costs 15-50 ms a frame on a laptop GPU.
+        options = {"realtime": False, "width": 320, "height": 240, "fps": 2, **kwargs}
+        session = SimSession(chat_client_factory=lambda model: next(clients), **options)
+        session.start()
+        sessions.append(session)
+        return session
+
+    yield make
+    for session in sessions:
+        session.close()

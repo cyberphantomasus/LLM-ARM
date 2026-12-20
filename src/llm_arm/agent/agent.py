@@ -131,7 +131,12 @@ def _result_text(result: Any) -> str:
 
 
 class OllamaAgent:
-    """Runs one instruction to completion with an Ollama model and an MCP client."""
+    """Runs one instruction to completion with an Ollama model and an MCP client.
+
+    ``on_event`` hears about progress as it happens: ``model_request`` before each model
+    call, ``tool_start`` before each tool call (malformed ones included), ``tool_call``
+    once that call has its result, and ``assistant`` for the model's text.
+    """
 
     def __init__(
         self,
@@ -164,6 +169,7 @@ class OllamaAgent:
         ]
         records: list[ToolCallRecord] = []
         for turn in range(1, self.max_turns + 1):
+            self._emit({"type": "model_request", "turn": turn})
             try:
                 response = await self.chat_client.chat(
                     model=self.model, messages=messages, tools=tools, options=self.options
@@ -187,6 +193,9 @@ class OllamaAgent:
             if not calls:
                 return AgentResult(text, records, turn, "final_answer", messages)
             for name, arguments, problem in calls:
+                self._emit(
+                    {"type": "tool_start", "turn": turn, "name": name, "arguments": arguments}
+                )
                 if name not in names:
                     result, is_error = (
                         f"Unknown tool {name!r}. The tools are: {', '.join(names)}.",

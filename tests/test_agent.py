@@ -143,8 +143,33 @@ async def test_events_are_reported(server):
     events = []
     chat = ScriptedChat([[("get_scene", {})], "done"])
     await _run(server, chat, on_event=events.append)
-    assert [e["type"] for e in events] == ["tool_call", "assistant"]
-    assert events[0]["name"] == "get_scene" and events[1]["content"] == "done"
+    assert [e["type"] for e in events] == [
+        "model_request", "tool_start", "tool_call", "model_request", "assistant",
+    ]  # fmt: skip
+    assert [e["turn"] for e in events] == [1, 1, 1, 2, 2]
+    start, call = events[1], events[2]
+    assert (start["name"], start["arguments"]) == (call["name"], call["arguments"]) == (
+        "get_scene", {},
+    )  # fmt: skip
+    assert events[4]["content"] == "done"
+
+
+async def test_malformed_calls_are_announced_too(server):
+    events = []
+    chat = ScriptedChat([[("teleport", {}), ("pick", "not json")], "done"])
+    await _run(server, chat, on_event=events.append)
+    starts = [e["name"] for e in events if e["type"] == "tool_start"]
+    calls = [(e["name"], e["is_error"]) for e in events if e["type"] == "tool_call"]
+    assert starts == ["teleport", "pick"]
+    assert calls == [("teleport", True), ("pick", True)]
+
+
+def test_cli_prints_only_calls_and_answers(capsys):
+    cli._print_event({"type": "model_request", "turn": 1})
+    cli._print_event({"type": "tool_start", "turn": 1, "name": "get_scene", "arguments": {}})
+    assert capsys.readouterr().out == ""
+    cli._print_event({"type": "assistant", "turn": 2, "content": "Done."})
+    assert capsys.readouterr().out == "[2] model: Done.\n"
 
 
 @pytest.mark.slow

@@ -36,7 +36,7 @@ def _print_event(event: Event) -> None:
         args = ", ".join(f"{key}={value!r}" for key, value in event["arguments"].items())
         print(f"[{event['turn']}] {event['name']}({args})")
         print(f"      {'ERROR: ' if event['is_error'] else ''}{_summary(event['result'])}")
-    elif event["content"]:
+    elif event["type"] == "assistant" and event["content"]:
         print(f"[{event['turn']}] model: {event['content']}")
     sys.stdout.flush()
 

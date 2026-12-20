@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import functools
 import threading
 import time
@@ -110,10 +111,8 @@ class SimSession:
         if self._live is not None:
             self._live.realtime = False
         if self._loop is not None and self._closing is not None:
-            try:
+            with contextlib.suppress(RuntimeError):  # the loop has already finished
                 self._loop.call_soon_threadsafe(self._closing.set)
-            except RuntimeError:  # the loop has already finished
-                pass
         self._thread.join(timeout)
 
     # ------------------------------------------------------------------ commands

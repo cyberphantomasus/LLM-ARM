@@ -2,11 +2,112 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>llm-arm</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<img id="camera" src="/api/stream.mjpg" alt="Live camera view of the robot arm">
+<header class="top">
+  <h1>llm-arm</h1>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tab-live" aria-controls="live" aria-selected="true">Live</button>
+    <button type="button" role="tab" id="tab-results" aria-controls="results" aria-selected="false">Benchmark results</button>
+  </nav>
+  <span id="status" class="pill" data-kind="connecting" role="status">Connecting…</span>
+</header>
+
+<main>
+  <section id="live" role="tabpanel" aria-labelledby="tab-live">
+    <div class="stage">
+      <div class="stage-inner">
+        <div class="camera">
+          <img id="camera" alt="Live camera view of the robot arm" width="800" height="600">
+        </div>
+        <div class="camera-bar">
+          <div class="segmented" role="radiogroup" aria-label="Camera">
+            <label><input type="radio" name="camera" value="angled" checked><span>Angled</span></label>
+            <label><input type="radio" name="camera" value="front"><span>Front</span></label>
+            <label><input type="radio" name="camera" value="top"><span>Top</span></label>
+          </div>
+          <button type="button" id="reset" title="Put the cubes back where they started" disabled>Reset scene</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <form id="run-form" class="panel" autocomplete="off">
+        <label class="field-label" for="model">Model</label>
+        <div class="row">
+          <select id="model"><option value="">Loading models…</option></select>
+          <button type="button" id="refresh-models" class="icon-button" title="Refresh the model list" aria-label="Refresh the model list">↻</button>
+        </div>
+        <p id="model-hint" class="hint model-hint" hidden></p>
+
+        <label class="field-label" for="instruction">Instruction</label>
+        <textarea id="instruction" rows="3" maxlength="2000" placeholder="Tell the robot what to do. Enter runs it, Shift+Enter starts a new line."></textarea>
+        <div class="examples" role="group" aria-label="Example instructions">
+          <button type="button" class="chip">Put the red cube in the bin.</button>
+          <button type="button" class="chip">Stack the blue cube on the red cube.</button>
+          <button type="button" class="chip">Put all the cubes in the bin.</button>
+          <button type="button" class="chip">Move the green cube 10 cm to the left.</button>
+        </div>
+
+        <div class="row actions">
+          <p id="form-error" class="error" role="alert" hidden></p>
+          <button type="button" id="stop" disabled>Stop</button>
+          <button type="submit" id="run" class="primary" disabled>Run</button>
+        </div>
+      </form>
+
+      <ol id="log" class="log" aria-label="Activity"></ol>
+    </div>
+  </section>
+
+  <section id="results" role="tabpanel" aria-labelledby="tab-results" hidden>
+    <div class="results-head">
+      <p id="results-source" class="hint"></p>
+      <button type="button" id="refresh-results">Refresh</button>
+    </div>
+    <p id="results-error" class="error results-error" role="alert" hidden></p>
+
+    <div id="results-empty" class="empty" hidden>
+      <p>No benchmark results yet.</p>
+      <p class="hint">Run <code>llm-arm-bench --model qwen2.5:3b</code>, then press Refresh.</p>
+    </div>
+
+    <div id="results-content" hidden>
+      <table class="summary-table">
+        <thead>
+          <tr>
+            <th scope="col">Model</th>
+            <th scope="col" class="num">Easy</th>
+            <th scope="col" class="num">Medium</th>
+            <th scope="col" class="num">Hard</th>
+            <th scope="col" class="num">Solved</th>
+            <th scope="col" class="num">Tool errors</th>
+          </tr>
+        </thead>
+        <tbody id="summary-body"></tbody>
+      </table>
+
+      <div class="results-body">
+        <div class="episodes">
+          <div class="episodes-head">
+            <label class="field-label" for="episode-model">Episodes</label>
+            <select id="episode-model"><option value="">All models</option></select>
+            <span id="episode-count" class="hint"></span>
+          </div>
+          <ul id="episode-list" class="episode-list"></ul>
+        </div>
+        <article id="episode" class="episode-pane">
+          <p class="hint">Select an episode to watch its video and read its transcript.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
 <script src="/static/app.js"></script>
 </body>
 </html>

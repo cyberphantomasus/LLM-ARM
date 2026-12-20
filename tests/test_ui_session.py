@@ -20,7 +20,8 @@ def test_start_publishes_a_frame(rendering):
         assert session.state() == {
             "status": "idle", "run": 0, "model": None, "instruction": None, "camera": "angled",
         }  # fmt: skip
-        assert session.events.since(0)[-1][1] == {"type": "state", **session.state()}
+        event = dict(session.events.since(0)[-1][1])
+        assert event.pop("time") > 0 and event == {"type": "state", **session.state()}
     finally:
         session.close()
 
@@ -50,6 +51,16 @@ def test_run_streams_events_and_moves_the_cube(make_session):
     assert "in the bin" in json.loads(place["result"])["message"]
     assert session.state()["status"] == "idle"
     assert wait_event(session, "state", status="idle", run=1)
+
+
+def test_events_carry_the_wall_clock_time(make_session):
+    before = time.time()
+    session = make_session(ScriptedChat(LOOK))
+    session.run("Look.", "fake")
+    events = wait_event(session, "run_finished", run=1)
+    after = time.time()
+    times = [event["time"] for event in events]  # the page shows how long the model thought
+    assert times == sorted(times) and before <= times[0] and times[-1] <= after
 
 
 def test_second_run_is_refused_while_busy(make_session):

@@ -101,7 +101,13 @@ def create_app(
 
     async def events(request: Request) -> Response:
         return StreamingResponse(
-            _event_stream(session, token, request.headers.get("last-event-id")),
+            # EventSource sends the header when it reconnects by itself; a page that
+            # reopens the stream (a tab shown again) can only put the id in the URL.
+            _event_stream(
+                session,
+                token,
+                request.headers.get("last-event-id") or request.query_params.get("last_event_id"),
+            ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )

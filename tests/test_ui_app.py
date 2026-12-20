@@ -1,6 +1,9 @@
 import io
 import json
+import re
+import shutil
 import socket
+import subprocess
 import threading
 import time
 from types import SimpleNamespace
@@ -15,7 +18,7 @@ from starlette.testclient import TestClient
 from ui_support import LOOK, Hang, wait_event
 
 from llm_arm.benchmark.runner import EpisodeResult, _write_results
-from llm_arm.ui.app import create_app
+from llm_arm.ui.app import STATIC_DIR, create_app
 
 
 def client(session, base_url="http://127.0.0.1", **kwargs):
@@ -65,6 +68,37 @@ def test_page_and_assets_are_served(session):
     script = http.get("/static/app.js")
     assert script.status_code == 200 and "javascript" in script.headers["content-type"]
     assert http.get("/static/style.css").headers["content-type"].startswith("text/css")
+
+
+def test_page_has_every_element_the_script_uses():
+    page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    ids = set(re.findall(r'\bid="([\w-]+)"', page))
+    used = set(re.findall(r'\bbyId\("([\w-]+)"\)', script))
+    assert used, "the script looks up no elements"
+    assert used <= ids, f"missing from index.html: {sorted(used - ids)}"
+
+
+def test_page_script_shows_text_only():
+    # Model replies and tool results are untrusted text: nothing may parse them as HTML.
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    for sink in (
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "eval(",
+        "Function(",
+    ):
+        assert sink not in script, sink
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_app_js_parses():
+    check = subprocess.run(
+        ["node", "--check", str(STATIC_DIR / "app.js")], capture_output=True, text=True
+    )
+    assert check.returncode == 0, check.stderr
 
 
 def test_state_lists_the_cameras(session):
@@ -265,6 +299,12 @@ def test_events_stream_replays_and_follows(make_session, serve):
         index = types.index("run_started")
         # A reconnect (EventSource sends Last-Event-ID) picks up right after that event...
         with http.stream("GET", "/api/events", headers={"Last-Event-ID": seen[index][0]}) as r:
+            events = sse_events(r)
+            next(events)
+            assert next(events) == seen[index + 1]
+        # A page that closed its stream (a hidden tab) resumes with the id in the URL.
+        query = {"last_event_id": seen[index][0]}
+        with http.stream("GET", "/api/events", params=query) as r:
             events = sse_events(r)
             next(events)
             assert next(events) == seen[index + 1]

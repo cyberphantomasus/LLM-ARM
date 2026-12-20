@@ -101,7 +101,7 @@ class SimSession:
         if self._failure is not None:
             raise RuntimeError(f"cannot start the simulation: {self._failure}") from self._failure
         with self._lock:
-            self.events.publish({"type": "state", **self._state})
+            self._publish({"type": "state", **self._state})
 
     def close(self, timeout: float = 10) -> None:
         """Stop any run and the thread. A motion under way finishes at once, not in real time."""
@@ -117,6 +117,11 @@ class SimSession:
 
     # ------------------------------------------------------------------ commands
 
+    def _publish(self, event: dict[str, Any]) -> None:
+        """Publish ``event`` with the wall-clock time, so the page can show how long a step
+        took even when it replays the events after a reload."""
+        self.events.publish({**event, "time": time.time()})
+
     def state(self) -> dict[str, Any]:
         """``status`` (idle, running, stopping), ``run`` (the latest run's number), its
         ``model`` and ``instruction``, and the ``camera`` shown."""
@@ -131,10 +136,10 @@ class SimSession:
             run = self._state["run"] + 1
             self._call_soon(self._begin, run, instruction, model)
             self._state.update(status="running", run=run, model=model, instruction=instruction)
-            self.events.publish(
+            self._publish(
                 {"type": "run_started", "run": run, "model": model, "instruction": instruction}
             )
-            self.events.publish({"type": "state", **self._state})
+            self._publish({"type": "state", **self._state})
         return run
 
     def stop(self) -> bool:
@@ -145,7 +150,7 @@ class SimSession:
                 return False
             self._call_soon(self._cancel)
             self._state["status"] = "stopping"
-            self.events.publish({"type": "state", **self._state})
+            self._publish({"type": "state", **self._state})
         return True
 
     def reset(self) -> concurrent.futures.Future[None]:
@@ -161,7 +166,7 @@ class SimSession:
         _check_camera(name)
         with self._lock:
             self._state["camera"] = name
-            self.events.publish({"type": "state", **self._state})
+            self._publish({"type": "state", **self._state})
         self._call_soon(self._capture)
 
     def _call_soon(self, callback: Callable[..., Any], *args: Any) -> None:
@@ -220,7 +225,7 @@ class SimSession:
             elif event["type"] == "tool_call":
                 self._counts["tool_calls"] += 1
                 self._counts["tool_errors"] += int(event["is_error"])
-            self.events.publish({**event, "run": run})
+            self._publish({**event, "run": run})
 
         chat_client = self._chat_client_factory(model) if self._chat_client_factory else None
         async with Client(create_server(self._skills)) as client:
@@ -250,7 +255,7 @@ class SimSession:
         self._task = None
         with self._lock:
             self._state["status"] = "idle"
-            self.events.publish(
+            self._publish(
                 {
                     "type": "run_finished",
                     "run": run,
@@ -260,7 +265,7 @@ class SimSession:
                     "seconds": round(time.perf_counter() - started, 1),
                 }
             )
-            self.events.publish({"type": "state", **self._state})
+            self._publish({"type": "state", **self._state})
 
     def _reset(self, done: concurrent.futures.Future[None]) -> None:
         try:
@@ -270,7 +275,7 @@ class SimSession:
         except Exception as error:
             done.set_exception(error)
             return
-        self.events.publish({"type": "scene_reset"})
+        self._publish({"type": "scene_reset"})
         done.set_result(None)
 
 

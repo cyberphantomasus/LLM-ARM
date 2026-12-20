@@ -77,7 +77,7 @@ class SimSession:
             "status": "idle", "run": 0, "model": None, "instruction": None, "camera": camera,
         }  # fmt: skip
         self._thread: threading.Thread | None = None
-        self._shutting_down = False  # set by close(): stop rendering, let a motion finish fast
+        self._shutting_down = False  # set by shutdown(): stop rendering, let a motion finish fast
         self._loop: asyncio.AbstractEventLoop | None = None
         self._ready = threading.Event()
         self._failure: BaseException | None = None

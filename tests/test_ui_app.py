@@ -18,6 +18,7 @@ from starlette.testclient import TestClient
 from ui_support import LOOK, Hang, wait_event
 
 from llm_arm.benchmark.runner import EpisodeResult, _write_results
+from llm_arm.ui import app as app_module
 from llm_arm.ui.app import STATIC_DIR, create_app
 
 
@@ -316,35 +317,33 @@ def test_events_stream_replays_and_follows(make_session, serve):
 
 
 class MultipartReader:
-    """Reads the JPEG parts of an MJPEG stream, as the bytes come in."""
+    """Reads the JPEG parts of an MJPEG stream as the bytes come in.
 
-    BOUNDARY = b"\r\n--frame\r\n"
+    A part counts as received only once the next part's headers are in too: Chrome shows a
+    part when the next one starts, not when its closing boundary arrives.
+    """
+
+    HEAD = b"--frame\r\nContent-Type: image/jpeg\r\n\r\n"
 
     def __init__(self, chunks):
         self.chunks = chunks
         self.buffer = b""
-        while len(self.buffer) < 9:
+        while len(self.buffer) < len(self.HEAD):
             self.buffer += next(self.chunks)
-        assert self.buffer.startswith(b"--frame\r\n")
-        self.buffer = self.buffer[9:]
+        assert self.buffer.startswith(self.HEAD)  # the first part opens at once
+        self.buffer = self.buffer[len(self.HEAD) :]
 
     def next_part(self):
-        while True:
-            if b"\r\n\r\n" in self.buffer:
-                head, rest = self.buffer.split(b"\r\n\r\n", 1)
-                assert head.startswith(b"Content-Type: image/jpeg\r\nContent-Length: ")
-                length = int(head.rsplit(b" ", 1)[1])
-                end = length + len(self.BOUNDARY)
-                if len(rest) >= end:
-                    assert rest[length:end] == self.BOUNDARY  # the boundary follows at once
-                    self.buffer = rest[end:]
-                    return rest[:length]
+        while (end := self.buffer.find(b"\r\n" + self.HEAD)) < 0:
             self.buffer += next(self.chunks)
+        part, self.buffer = self.buffer[:end], self.buffer[end + 2 + len(self.HEAD) :]
+        return part
 
 
-def test_mjpeg_stream_sends_jpeg_parts(session, serve):
+def test_mjpeg_shows_each_frame_without_waiting_for_the_next(session, serve, monkeypatch):
+    monkeypatch.setattr(app_module, "FRAME_RESEND_S", 60)  # no idle re-send to rescue it
     base = serve(create_app(session))
-    with httpx.stream("GET", f"{base}/api/stream.mjpg", timeout=30) as response:
+    with httpx.stream("GET", f"{base}/api/stream.mjpg", timeout=5) as response:
         assert response.headers["content-type"] == "multipart/x-mixed-replace; boundary=frame"
         parts = MultipartReader(response.iter_bytes())
         one = parts.next_part()

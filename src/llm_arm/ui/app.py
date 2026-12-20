@@ -180,16 +180,20 @@ def _sse(data: dict[str, Any], event_id: str | None = None) -> str:
 
 
 async def _camera_stream(session: SimSession):
-    """MJPEG: each frame as a multipart part, its boundary sent straight after it so that
-    browsers show the frame at once instead of when the next one starts."""
-    yield b"--" + BOUNDARY + b"\r\n"
+    """MJPEG: each frame as one part of a multipart response.
+
+    Chrome shows a part only once the next part has started, so the boundary and the next
+    part's headers go out straight after each frame. The parts carry no Content-Length,
+    which would have to be known before the frame is: the boundary ends each part.
+    """
+    head = b"--" + BOUNDARY + b"\r\nContent-Type: image/jpeg\r\n\r\n"
+    yield head
     seq = 0
     while True:
         latest = session.frames.latest()
         if latest is not None:
             seq, jpeg = latest
-            head = b"Content-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg)
-            yield head + jpeg + b"\r\n--" + BOUNDARY + b"\r\n"
+            yield jpeg + b"\r\n" + head
         await session.frames.wait(seq, FRAME_RESEND_S)  # a new frame, or time to re-send
 
 

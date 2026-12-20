@@ -52,6 +52,20 @@ def test_no_catch_up_burst_after_idle(env):
     assert sum(clock.slept) == pytest.approx(0.45, abs=0.1)
 
 
+def test_slow_rendering_drops_frames_not_speed(env):
+    clock, frames = FakeClock(), []
+
+    def slow_capture():
+        frames.append(env.time)
+        clock.now += 0.06  # longer than the 0.04 s between frames at 25 fps
+
+    LiveView(env, slow_capture, fps=25, clock=clock, sleep=clock.sleep)
+    start = clock.now
+    env.step(_steps(env, 2.0))
+    assert clock.now - start == pytest.approx(2.0, abs=0.12)  # the arm keeps real speed
+    assert 25 <= len(frames) <= 40  # by showing fewer frames than the 50 asked for
+
+
 def test_realtime_off_never_sleeps(env):
     clock, frames = FakeClock(), []
     view = _view(env, clock, frames, fps=10)

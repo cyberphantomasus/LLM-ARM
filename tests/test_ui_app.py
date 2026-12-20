@@ -351,3 +351,26 @@ def test_mjpeg_shows_each_frame_without_waiting_for_the_next(session, serve, mon
         two = parts.next_part()
     assert Image.open(io.BytesIO(one)).size == Image.open(io.BytesIO(two)).size == (320, 240)
     assert one != two
+
+
+def test_streams_end_when_the_session_shuts_down(session, serve):
+    base = serve(create_app(session))
+    with (
+        httpx.Client(base_url=base, timeout=10) as http,
+        http.stream("GET", "/api/events") as events,
+        http.stream("GET", "/api/stream.mjpg") as camera,
+    ):
+        lines, chunks = events.iter_lines(), camera.iter_bytes()
+        next(lines)
+        received = next(chunks)
+        session.shutdown()  # what the server does first when it shuts down
+        began = time.monotonic()
+        for _ in lines:  # ends when the server ends the stream
+            pass
+        received += b"".join(chunks)
+        assert time.monotonic() - began < 3
+    # The last part holds a whole frame and the stream closes properly, so a browser keeps
+    # showing the last picture instead of a broken image.
+    assert received.endswith(b"\r\n--frame--\r\n")
+    last = received[: -len(b"\r\n--frame--\r\n")].rsplit(MultipartReader.HEAD, 1)[1]
+    assert Image.open(io.BytesIO(last)).size == (320, 240)

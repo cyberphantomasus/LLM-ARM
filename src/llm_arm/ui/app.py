@@ -170,7 +170,9 @@ async def _event_stream(session: SimSession, token: str, last_event_id: str | No
         for number, event in session.events.since(seq):
             seq = number
             yield _sse(event, f"{token}:{number}")
-        if not await session.events.wait(seq, PING_S):
+        if session.events.closed:
+            return  # the server is stopping: the page will try to reconnect
+        if not await session.events.wait(seq, PING_S) and not session.events.closed:
             yield ": ping\n\n"
 
 
@@ -191,6 +193,11 @@ async def _camera_stream(session: SimSession):
     seq = 0
     while True:
         latest = session.frames.latest()
+        if session.frames.closed:
+            # The server is stopping. Fill the open part with the last frame and close the
+            # stream, so that the page keeps that picture rather than a broken image.
+            yield (latest[1] if latest else b"") + b"\r\n--" + BOUNDARY + b"--\r\n"
+            return
         if latest is not None:
             seq, jpeg = latest
             yield jpeg + b"\r\n" + head

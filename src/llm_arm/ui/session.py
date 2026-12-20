@@ -103,16 +103,24 @@ class SimSession:
         with self._lock:
             self._publish({"type": "state", **self._state})
 
-    def close(self, timeout: float = 10) -> None:
-        """Stop any run and the thread. A motion under way finishes at once, not in real time."""
-        if self._thread is None:
-            return
+    def shutdown(self) -> None:
+        """Start closing, without waiting: cancel any run, let a motion under way finish at
+        once rather than in real time, and end the readers of ``events`` and ``frames`` (the
+        web page's streams)."""
         self._shutting_down = True
         if self._live is not None:
             self._live.realtime = False
         if self._loop is not None and self._closing is not None:
             with contextlib.suppress(RuntimeError):  # the loop has already finished
                 self._loop.call_soon_threadsafe(self._closing.set)
+        self.events.close()
+        self.frames.close()
+
+    def close(self, timeout: float = 10) -> None:
+        """Shut down, and wait for the simulation thread to end."""
+        if self._thread is None:
+            return
+        self.shutdown()
         self._thread.join(timeout)
 
     # ------------------------------------------------------------------ commands

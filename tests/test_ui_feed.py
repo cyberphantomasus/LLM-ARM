@@ -59,3 +59,17 @@ def test_publish_ignores_a_closed_loop():
     feed._waiters.add((loop, loop.create_future()))
     loop.close()
     assert feed.publish("x") == 1
+
+
+async def test_close_wakes_every_reader_for_good():
+    feed = Feed(maxlen=10)
+    waits = [asyncio.create_task(feed.wait(0, timeout=5)) for _ in range(3)]
+    await asyncio.sleep(0.01)
+    threading.Thread(target=feed.close).start()
+    assert await asyncio.wait_for(asyncio.gather(*waits), 1) == [False, False, False]
+    assert feed.closed
+    start = time.perf_counter()
+    assert not await feed.wait(0, timeout=5)  # returns at once from now on
+    assert time.perf_counter() - start < 0.5
+    feed.publish("late")  # publishing still works
+    assert await feed.wait(0, timeout=5) and feed.since(0) == [(1, "late")]

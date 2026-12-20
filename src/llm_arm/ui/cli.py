@@ -7,6 +7,7 @@ it; a run in progress is cancelled and the arm's current motion finishes at once
 from __future__ import annotations
 
 import argparse
+import contextlib
 import socket
 import sys
 import threading
@@ -68,15 +69,35 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not args.no_browser:
             threading.Timer(0.5, webbrowser.open, args=(url,)).start()
         app = create_app(session, results_dir=args.results, ollama_host=args.host)
-        # A short graceful shutdown: the event and camera streams never end by themselves.
+        # The page's streams end as soon as shutdown starts (see _Server); anything else
+        # still open after a second is cut.
         config = uvicorn.Config(
             app, log_level="warning", access_log=False, timeout_graceful_shutdown=1
         )
-        uvicorn.Server(config).run(sockets=[sock])
+        # uvicorn raises Ctrl+C again once it has shut down.
+        with contextlib.suppress(KeyboardInterrupt):
+            _Server(config, session).run(sockets=[sock])
     finally:
         session.close()
         sock.close()
     return 0
+
+
+class _Server(uvicorn.Server):
+    """uvicorn's server, which ends the page's event and camera streams when it shuts down:
+    they never end by themselves, and uvicorn waits for open responses to finish.
+
+    This happens on the event loop, not in the Ctrl+C handler (handle_exit), which can run
+    while this thread holds a lock that shutting the session down takes.
+    """
+
+    def __init__(self, config: uvicorn.Config, session: SimSession) -> None:
+        super().__init__(config)
+        self.session = session
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        self.session.shutdown()
+        await super().shutdown(sockets)
 
 
 def _bind(port: int) -> socket.socket:

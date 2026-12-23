@@ -44,7 +44,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        sock = _bind(args.port)
+        sock = _listen(args.port)
     except OSError as error:
         print(
             f"llm-arm-ui: Port {args.port} is in use or not available ({error.strerror or error})."
@@ -100,13 +100,15 @@ class _Server(uvicorn.Server):
         await super().shutdown(sockets)
 
 
-def _bind(port: int) -> socket.socket:
-    """A socket bound to 127.0.0.1:``port``, so a busy port is reported before anything starts."""
+def _listen(port: int) -> socket.socket:
+    """A socket listening on 127.0.0.1:``port``: a busy port is reported before anything starts,
+    and the address works as soon as it is printed (a connection waits for the server)."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     if sys.platform != "win32":  # on Windows SO_REUSEADDR would let two servers share a port
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         sock.bind(("127.0.0.1", port))
+        sock.listen()
     except OSError:
         sock.close()
         raise

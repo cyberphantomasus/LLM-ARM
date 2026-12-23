@@ -43,6 +43,31 @@ def test_ui_cli_explains_a_simulation_failure(monkeypatch, capsys):
     assert "no OpenGL here" in err and "MUJOCO_GL" in err
 
 
+def test_ui_cli_accepts_connections_once_it_prints_its_address(monkeypatch, capsys):
+    # Linux and macOS refuse a connection to a port that nobody listens on yet. Windows keeps
+    # trying for about two seconds, so there the tests below pass without this.
+    class Idle:
+        def __init__(self, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+        def close(self):
+            pass
+
+    printed = []
+
+    def connect_before_serving(self, sockets):
+        printed.append(capsys.readouterr().out)
+        socket.create_connection(sockets[0].getsockname(), timeout=1).close()
+
+    monkeypatch.setattr(cli, "SimSession", Idle)
+    monkeypatch.setattr(cli._Server, "run", connect_before_serving)
+    assert cli.main(["--port", "0", "--no-browser"]) == 0
+    assert "open http://127.0.0.1:" in printed[0]
+
+
 @pytest.mark.slow
 def test_ui_cli_serves_the_page(rendering, tmp_path):
     command = [sys.executable, "-m", "llm_arm.ui", "--port", "0", "--no-browser"]
